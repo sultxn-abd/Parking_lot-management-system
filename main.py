@@ -1,17 +1,20 @@
 
 # ==========================================
-# PARKING LOT MANAGEMENT SYSTEM
+# PARKSIM - PARKING LOT MANAGEMENT SYSTEM
 # MODULE: MAIN APPLICATION
-# VERSION: S1.0
+# VERSION: S1.1
 # ==========================================
+
+from gui import run_gui
 
 
 # ==========================================
 # 1. APPLICATION CONFIGURATION
 # ==========================================
 
-APP_NAME = "Parking Lot Management System"
-APP_VERSION = "1.0"
+APP_NAME = "PARKSIM"
+PROJECT_NAME = "Parking Lot Management System"
+APP_VERSION = "S1.1"
 PARKING_CAPACITY = 5
 
 
@@ -21,24 +24,26 @@ PARKING_CAPACITY = 5
 
 def show_welcome():
 
-    # Application ki basic information show karna
+    print("=" * 55)
 
-    print("=" * 50)
-    print(APP_NAME.upper())
-    print("=" * 50)
+    print(APP_NAME.center(55))
+    print(PROJECT_NAME.center(55))
+
+    print("=" * 55)
 
     print("Version:", APP_VERSION)
     print("Parking Capacity:", PARKING_CAPACITY)
 
     print("\nData Structures Lab Project")
     print("Sindh Madressatul Islam University")
+    print("Department of Artificial Intelligence")
 
     print("\nDeveloped By:")
     print("Sultan Abdullah")
     print("Zainab Asif Awan")
     print("Samra")
 
-    print("=" * 50)
+    print("=" * 55)
 
 
 # ==========================================
@@ -47,21 +52,22 @@ def show_welcome():
 
 def main():
 
-    # Welcome screen display karna
+    # Terminal mein project information show karna
 
     show_welcome()
 
-    # Application startup message
+    print("\nInitializing PARKSIM environment...")
 
-    print("\nApplication initialized successfully.")
-    print("Parking system is ready for further development.")
+    # Graphical parking simulator launch karna
+
+    run_gui()
+
+    print("\nPARKSIM closed successfully.")
 
 
 # ==========================================
 # 4. PROGRAM ENTRY POINT
 # ==========================================
-
-# Program ki execution yahan se start hogi
 
 if __name__ == "__main__":
 
