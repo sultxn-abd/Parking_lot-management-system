@@ -2,10 +2,14 @@
 # ==========================================
 # PARKSIM - PARKING LOT MANAGEMENT SYSTEM
 # MODULE: MAIN APPLICATION
-# VERSION: S1.1
+# VERSION: S1.2
 # ==========================================
 
-from gui import run_gui
+from gui import (
+    run_gui,
+    APP_VERSION,
+    PARKING_CAPACITY
+)
 
 
 # ==========================================
@@ -13,9 +17,8 @@ from gui import run_gui
 # ==========================================
 
 APP_NAME = "PARKSIM"
+
 PROJECT_NAME = "Parking Lot Management System"
-APP_VERSION = "S1.1"
-PARKING_CAPACITY = 5
 
 
 # ==========================================
@@ -52,13 +55,13 @@ def show_welcome():
 
 def main():
 
-    # Terminal mein project information show karna
+    # Project information terminal mein show karna
 
     show_welcome()
 
     print("\nInitializing PARKSIM environment...")
 
-    # Graphical parking simulator launch karna
+    # Graphical interface launch karna
 
     run_gui()
 
