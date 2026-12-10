@@ -2,7 +2,7 @@
 # ==========================================
 # PARKSIM - PARKING LOT MANAGEMENT SYSTEM
 # MODULE: GRAPHICAL USER INTERFACE
-# VERSION: S1.4
+# VERSION: S1.5
 # ==========================================
 
 import tkinter as tk
@@ -10,13 +10,14 @@ import tkinter as tk
 from tkinter import messagebox
 from datetime import datetime
 from vehicle_graphics import draw_vehicle
+from operator_controls import VehicleOperator
 
 
 # ==========================================
 # 1. APPLICATION CONFIGURATION
 # ==========================================
 
-APP_VERSION = "S1.4"
+APP_VERSION = "S1.5"
 PARKING_CAPACITY = 5
 
 BACKGROUND = "#20262A"
@@ -54,7 +55,6 @@ class ParkingApp:
         self.capacity = PARKING_CAPACITY
 
         # Temporary simulation records
-        # Actual custom data structures baad mein connect hongi
 
         self.parked_vehicles = []
         self.waiting_vehicles = []
@@ -65,11 +65,16 @@ class ParkingApp:
         self.vehicle_number = tk.StringVar()
 
         self.log_message = tk.StringVar(
-            value="PARKSIM initialized. Simulation ready."
+            value="PARKSIM initialized. Operator ready."
         )
 
         self.stat_labels = {}
         self.simulation_buttons = {}
+        self.operator_buttons = {}
+
+        # Vehicle operation module connect karna
+
+        self.operator = VehicleOperator(self)
 
         self.create_header()
         self.create_statistics()
@@ -107,9 +112,10 @@ class ParkingApp:
     @property
     def total_occupied(self):
 
-        # Temporary vehicles ki original spaces reserved hain
-
-        return self.parked_count + self.temporary_count
+        return (
+            self.parked_count +
+            self.temporary_count
+        )
 
 
     @property
@@ -494,7 +500,7 @@ class ParkingApp:
             padx=12
         )
 
-        tk.Entry(
+        self.vehicle_entry = tk.Entry(
             panel,
             textvariable=self.vehicle_number,
             font=("Segoe UI", 12, "bold"),
@@ -503,39 +509,83 @@ class ParkingApp:
             insertbackground=WHITE,
             relief="flat",
             justify="center"
-        ).pack(
+        )
+
+        self.vehicle_entry.pack(
             fill="x",
             ipady=3,
             padx=12,
             pady=(3, 5)
         )
 
+        # Enter key se bhi vehicle park kar sakte hain
+
+        self.vehicle_entry.bind(
+            "<Return>",
+            lambda event: self.manual_park_vehicle()
+        )
+
         buttons = [
-            ("+ PARK VEHICLE", YELLOW, DARK_PANEL),
-            ("- REMOVE VEHICLE", "#934C39", WHITE),
-            ("FIND VEHICLE", PANEL_COLOR, WHITE),
-            ("PARKING HISTORY", PANEL_COLOR, WHITE),
-            ("ALGORITHM MODE", PANEL_COLOR, WHITE)
+            (
+                "+ PARK VEHICLE",
+                YELLOW,
+                DARK_PANEL,
+                self.manual_park_vehicle
+            ),
+            (
+                "- REMOVE VEHICLE",
+                "#934C39",
+                WHITE,
+                self.manual_remove_vehicle
+            ),
+            (
+                "FIND VEHICLE",
+                PANEL_COLOR,
+                WHITE,
+                lambda: self.feature_placeholder(
+                    "FIND VEHICLE"
+                )
+            ),
+            (
+                "PARKING HISTORY",
+                PANEL_COLOR,
+                WHITE,
+                lambda: self.feature_placeholder(
+                    "PARKING HISTORY"
+                )
+            ),
+            (
+                "ALGORITHM MODE",
+                PANEL_COLOR,
+                WHITE,
+                lambda: self.feature_placeholder(
+                    "ALGORITHM MODE"
+                )
+            )
         ]
 
-        for title, background, foreground in buttons:
+        for title, background, foreground, command in buttons:
 
-            tk.Button(
+            button = tk.Button(
                 panel,
                 text=title,
                 font=("Segoe UI", 9, "bold"),
                 bg=background,
                 fg=foreground,
+                disabledforeground="#6B7280",
                 relief="flat",
                 cursor="hand2",
                 pady=1,
-                command=lambda name=title:
-                    self.feature_placeholder(name)
-            ).pack(
+                command=command
+            )
+
+            button.pack(
                 fill="x",
                 padx=12,
                 pady=1
             )
+
+            self.operator_buttons[title] = button
 
         self.create_separator(panel)
 
@@ -632,8 +682,6 @@ class ParkingApp:
 
     def update_button_states(self):
 
-        # Relocation ke waqt normal operations block karna
-
         normal_state = (
             tk.DISABLED
             if self.relocation_active
@@ -649,6 +697,19 @@ class ParkingApp:
             self.simulation_buttons[title].configure(
                 state=normal_state
             )
+
+        for title in [
+            "+ PARK VEHICLE",
+            "- REMOVE VEHICLE"
+        ]:
+
+            self.operator_buttons[title].configure(
+                state=normal_state
+            )
+
+        self.vehicle_entry.configure(
+            state=normal_state
+        )
 
         self.simulation_buttons[
             "Move Top to Temporary"
@@ -676,7 +737,125 @@ class ParkingApp:
 
 
     # ======================================
-    # 13. SIMULATED VEHICLE ARRIVAL
+    # 13. MANUAL VEHICLE PARKING
+    # ======================================
+
+    def manual_park_vehicle(self):
+
+        vehicle = self.vehicle_number.get()
+
+        success, message = (
+            self.operator.park_vehicle(vehicle)
+        )
+
+        self.write_log(message)
+
+        if success:
+
+            self.vehicle_number.set("")
+            self.refresh_dashboard()
+            self.vehicle_entry.focus_set()
+
+        else:
+
+            messagebox.showwarning(
+                "PARKSIM - Parking Request",
+                message
+            )
+
+
+    # ======================================
+    # 14. MANUAL VEHICLE REMOVAL
+    # ======================================
+
+    def manual_remove_vehicle(self):
+
+        vehicle = self.vehicle_number.get()
+
+        vehicle = self.operator.normalize_number(
+            vehicle
+        )
+
+        valid, message = (
+            self.operator.validate_number(vehicle)
+        )
+
+        if not valid:
+
+            self.write_log(message)
+
+            messagebox.showwarning(
+                "PARKSIM - Invalid Request",
+                message
+            )
+
+            return
+
+        if self.relocation_active:
+
+            messagebox.showwarning(
+                "PARKSIM",
+                "Restore temporary vehicles first."
+            )
+
+            return
+
+        if not self.operator.vehicle_exists(vehicle):
+
+            message = f"{vehicle} was not found."
+
+            self.write_log(message)
+
+            messagebox.showwarning(
+                "PARKSIM - Vehicle Not Found",
+                message
+            )
+
+            return
+
+        # Permanent removal se pehle confirmation
+
+        confirmed = messagebox.askyesno(
+            "PARKSIM - Confirm Removal",
+            f"Do you want to remove {vehicle}?"
+        )
+
+        if not confirmed:
+
+            self.write_log(
+                "Vehicle removal cancelled."
+            )
+
+            return
+
+        success, message = (
+            self.operator.remove_vehicle(vehicle)
+        )
+
+        self.write_log(message)
+
+        if success:
+
+            self.vehicle_number.set("")
+            self.refresh_dashboard()
+
+            messagebox.showinfo(
+                "PARKSIM - Removal Successful",
+                message
+            )
+
+            self.vehicle_entry.focus_set()
+
+        else:
+
+            messagebox.showwarning(
+                "PARKSIM - Removal Failed",
+                message
+            )
+
+
+    # ======================================
+    # 15. SIMULATED VEHICLE ARRIVAL
     # ======================================
 
     def simulate_arrival(self):
@@ -689,31 +868,25 @@ class ParkingApp:
 
             return
 
-        vehicle = f"KHI-{self.next_vehicle_id}"
+        # Duplicate-free registration generate karna
 
-        self.next_vehicle_id += 1
+        vehicle = (
+            self.operator.generate_vehicle_number()
+        )
 
-        if self.total_occupied < self.capacity:
+        success, message = (
+            self.operator.park_vehicle(vehicle)
+        )
 
-            self.parked_vehicles.append(vehicle)
-
-            self.write_log(
-                f"SIMULATION: {vehicle} parked."
-            )
-
-        else:
-
-            self.waiting_vehicles.append(vehicle)
-
-            self.write_log(
-                f"{vehicle} joined waiting queue."
-            )
+        self.write_log(
+            "SIMULATION: " + message
+        )
 
         self.refresh_dashboard()
 
 
     # ======================================
-    # 14. SIMULATED VEHICLE DEPARTURE
+    # 16. SIMULATED VEHICLE DEPARTURE
     # ======================================
 
     def simulate_departure(self):
@@ -734,33 +907,23 @@ class ParkingApp:
 
             return
 
-        # Last vehicle pehle remove hoga - LIFO
+        # Stack ka top vehicle remove karna
 
-        departed = self.parked_vehicles.pop()
+        vehicle = self.parked_vehicles[-1]
 
-        if self.waiting_count > 0:
+        success, message = (
+            self.operator.remove_vehicle(vehicle)
+        )
 
-            # First waiting vehicle admit hoga - FIFO
-
-            admitted = self.waiting_vehicles.pop(0)
-
-            self.parked_vehicles.append(admitted)
-
-            self.write_log(
-                f"{departed} departed. {admitted} admitted."
-            )
-
-        else:
-
-            self.write_log(
-                f"{departed} departed successfully."
-            )
+        self.write_log(
+            "SIMULATION: " + message
+        )
 
         self.refresh_dashboard()
 
 
     # ======================================
-    # 15. MOVE VEHICLE TO TEMPORARY STACK
+    # 17. MOVE VEHICLE TO TEMPORARY STACK
     # ======================================
 
     def move_to_temporary(self):
@@ -773,11 +936,7 @@ class ParkingApp:
 
             return
 
-        # Main Stack se top vehicle POP karna
-
         vehicle = self.parked_vehicles.pop()
-
-        # Temporary Stack mein PUSH karna
 
         self.temporary_vehicles.append(vehicle)
 
@@ -789,7 +948,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 16. RESTORE TOP TEMPORARY VEHICLE
+    # 18. RESTORE TOP TEMPORARY VEHICLE
     # ======================================
 
     def restore_vehicle(self):
@@ -802,11 +961,7 @@ class ParkingApp:
 
             return
 
-        # Temporary Stack se last vehicle remove karna
-
         vehicle = self.temporary_vehicles.pop()
-
-        # Main Stack mein wapas add karna
 
         self.parked_vehicles.append(vehicle)
 
@@ -818,14 +973,12 @@ class ParkingApp:
 
 
     # ======================================
-    # 17. RESTORE ALL TEMPORARY VEHICLES
+    # 19. RESTORE ALL TEMPORARY VEHICLES
     # ======================================
 
     def restore_all_vehicles(self):
 
         restored_count = 0
-
-        # LIFO order mein tamam vehicles restore karna
 
         while self.temporary_count > 0:
 
@@ -843,7 +996,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 18. LOAD DEMO DATA
+    # 20. LOAD DEMO DATA
     # ======================================
 
     def load_demo(self):
@@ -851,6 +1004,17 @@ class ParkingApp:
         if self.relocation_active:
 
             return
+
+        if self.parked_count or self.waiting_count:
+
+            confirmed = messagebox.askyesno(
+                "PARKSIM - Load Demo",
+                "Replace current vehicles with demo data?"
+            )
+
+            if not confirmed:
+
+                return
 
         self.parked_vehicles = [
             "KHI-101",
@@ -869,6 +1033,8 @@ class ParkingApp:
 
         self.next_vehicle_id = 108
 
+        self.vehicle_number.set("")
+
         self.write_log(
             "SIMULATION: Demo vehicles loaded."
         )
@@ -877,10 +1043,25 @@ class ParkingApp:
 
 
     # ======================================
-    # 19. RESET SIMULATION
+    # 21. RESET SIMULATION
     # ======================================
 
     def reset_simulation(self):
+
+        if (
+            self.parked_count
+            or self.waiting_count
+            or self.temporary_count
+        ):
+
+            confirmed = messagebox.askyesno(
+                "PARKSIM - Reset",
+                "Clear all vehicle records?"
+            )
+
+            if not confirmed:
+
+                return
 
         self.parked_vehicles.clear()
         self.waiting_vehicles.clear()
@@ -898,7 +1079,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 20. PARKING CANVAS
+    # 22. PARKING CANVAS
     # ======================================
 
     def create_parking_canvas(self):
@@ -943,7 +1124,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 21. DRAWING HELPERS
+    # 23. DRAWING HELPERS
     # ======================================
 
     def rectangle(self, x1, y1, x2, y2, **options):
@@ -992,7 +1173,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 22. REUSABLE GRAPHICAL PARKING SLOT
+    # 24. REUSABLE GRAPHICAL PARKING SLOT
     # ======================================
 
     def draw_vehicle_slot(
@@ -1035,8 +1216,6 @@ class ParkingApp:
 
         if vehicle:
 
-            # Same graphics function tamam zones mein use hogi
-
             draw_vehicle(
                 canvas=self.canvas,
                 x=(x + 19) * self.scale_x,
@@ -1045,6 +1224,15 @@ class ParkingApp:
                 height=35 * self.scale_y,
                 vehicle_number=vehicle,
                 tag=tag
+            )
+
+            # Vehicle par click karne se number select hoga
+
+            self.canvas.tag_bind(
+                tag,
+                "<Button-1>",
+                lambda event, number=vehicle:
+                    self.select_vehicle(number)
             )
 
         else:
@@ -1060,7 +1248,24 @@ class ParkingApp:
 
 
     # ======================================
-    # 23. MAIN PARKING STACK
+    # 25. CLICK TO SELECT VEHICLE
+    # ======================================
+
+    def select_vehicle(self, vehicle_number):
+
+        self.vehicle_number.set(vehicle_number)
+
+        self.write_log(
+            f"Selected vehicle: {vehicle_number}"
+        )
+
+        if not self.relocation_active:
+
+            self.vehicle_entry.focus_set()
+
+
+    # ======================================
+    # 26. MAIN PARKING STACK
     # ======================================
 
     def draw_main_parking(self):
@@ -1115,7 +1320,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 24. ROAD MARKINGS
+    # 27. ROAD MARKINGS
     # ======================================
 
     def draw_road(self):
@@ -1136,7 +1341,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 25. TEMPORARY RELOCATION STACK
+    # 28. TEMPORARY RELOCATION STACK
     # ======================================
 
     def draw_temporary_parking(self):
@@ -1202,7 +1407,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 26. GRAPHICAL WAITING QUEUE
+    # 29. GRAPHICAL WAITING QUEUE
     # ======================================
 
     def draw_waiting_lane(self):
@@ -1212,8 +1417,6 @@ class ParkingApp:
             "ZONE C - WAITING QUEUE (FIFO)",
             ORANGE, 12, True, "w"
         )
-
-        # First five waiting vehicles display karna
 
         for index in range(5):
 
@@ -1292,7 +1495,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 27. ENTRY AND EXIT GATE
+    # 30. ENTRY AND EXIT GATE
     # ======================================
 
     def draw_exit_gate(self):
@@ -1350,7 +1553,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 28. ACTIVITY LOG
+    # 31. ACTIVITY LOG
     # ======================================
 
     def create_activity_log(self):
@@ -1392,13 +1595,15 @@ class ParkingApp:
             padx=12
         )
 
-        tk.Label(
+        self.log_label = tk.Label(
             log,
             textvariable=self.log_message,
             font=("Segoe UI", 9),
             bg=DARK_PANEL,
             fg=WHITE
-        ).pack(side="left")
+        )
+
+        self.log_label.pack(side="left")
 
 
     def write_log(self, message):
@@ -1413,7 +1618,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 29. TEMPORARY FEATURE HANDLER
+    # 32. UPCOMING FEATURE HANDLER
     # ======================================
 
     def feature_placeholder(self, feature):
@@ -1431,7 +1636,7 @@ class ParkingApp:
 
 
 # ==========================================
-# 30. APPLICATION LAUNCH FUNCTION
+# 33. APPLICATION LAUNCH FUNCTION
 # ==========================================
 
 def run_gui():
@@ -1444,7 +1649,7 @@ def run_gui():
 
 
 # ==========================================
-# 31. DIRECT GUI TESTING
+# 34. DIRECT GUI TESTING
 # ==========================================
 
 if __name__ == "__main__":
