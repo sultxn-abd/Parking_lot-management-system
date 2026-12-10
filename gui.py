@@ -2,7 +2,7 @@
 # ==========================================
 # PARKSIM - PARKING LOT MANAGEMENT SYSTEM
 # MODULE: GRAPHICAL USER INTERFACE
-# VERSION: S1.3
+# VERSION: S1.4
 # ==========================================
 
 import tkinter as tk
@@ -16,7 +16,7 @@ from vehicle_graphics import draw_vehicle
 # 1. APPLICATION CONFIGURATION
 # ==========================================
 
-APP_VERSION = "S1.3"
+APP_VERSION = "S1.4"
 PARKING_CAPACITY = 5
 
 BACKGROUND = "#20262A"
@@ -47,17 +47,18 @@ class ParkingApp:
             "PARKSIM | Parking Lot Management System"
         )
 
-        self.root.geometry("1200x740")
-        self.root.minsize(960, 650)
+        self.root.geometry("1280x800")
+        self.root.minsize(1000, 700)
         self.root.configure(bg=BACKGROUND)
 
         self.capacity = PARKING_CAPACITY
 
-        # Temporary vehicle records
-        # Actual Stack aur Queue integration baad mein hogi
+        # Temporary simulation records
+        # Actual custom data structures baad mein connect hongi
 
         self.parked_vehicles = []
         self.waiting_vehicles = []
+        self.temporary_vehicles = []
 
         self.next_vehicle_id = 101
 
@@ -68,6 +69,7 @@ class ParkingApp:
         )
 
         self.stat_labels = {}
+        self.simulation_buttons = {}
 
         self.create_header()
         self.create_statistics()
@@ -96,6 +98,26 @@ class ParkingApp:
         return len(self.waiting_vehicles)
 
 
+    @property
+    def temporary_count(self):
+
+        return len(self.temporary_vehicles)
+
+
+    @property
+    def total_occupied(self):
+
+        # Temporary vehicles ki original spaces reserved hain
+
+        return self.parked_count + self.temporary_count
+
+
+    @property
+    def relocation_active(self):
+
+        return self.temporary_count > 0
+
+
     # ======================================
     # 4. APPLICATION HEADER
     # ======================================
@@ -105,7 +127,7 @@ class ParkingApp:
         header = tk.Frame(
             self.root,
             bg=DARK_PANEL,
-            height=70
+            height=65
         )
 
         header.pack(fill="x")
@@ -160,7 +182,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 5. PARKING STATISTICS
+    # 5. STATISTICS CARDS
     # ======================================
 
     def create_statistics(self):
@@ -180,7 +202,8 @@ class ParkingApp:
             ("CAPACITY", self.capacity, WHITE),
             ("PARKED", 0, GREEN),
             ("AVAILABLE", self.capacity, GREEN),
-            ("WAITING", 0, YELLOW)
+            ("WAITING", 0, ORANGE),
+            ("TEMPORARY", 0, YELLOW)
         ]
 
         for index, (title, value, color) in enumerate(cards):
@@ -194,7 +217,7 @@ class ParkingApp:
             card = tk.Frame(
                 statistics,
                 bg=PANEL_COLOR,
-                height=72,
+                height=68,
                 highlightbackground="#485158",
                 highlightthickness=1
             )
@@ -211,26 +234,26 @@ class ParkingApp:
             tk.Label(
                 card,
                 text=title,
-                font=("Segoe UI", 10, "bold"),
+                font=("Segoe UI", 9, "bold"),
                 bg=PANEL_COLOR,
                 fg=GRAY
             ).pack(
                 anchor="w",
-                padx=15,
+                padx=12,
                 pady=(4, 0)
             )
 
             value_label = tk.Label(
                 card,
                 text=f"{value:02d}",
-                font=("Segoe UI", 25, "bold"),
+                font=("Segoe UI", 23, "bold"),
                 bg=PANEL_COLOR,
                 fg=color
             )
 
             value_label.pack(
                 anchor="w",
-                padx=15
+                padx=12
             )
 
             self.stat_labels[title] = value_label
@@ -266,8 +289,8 @@ class ParkingApp:
 
         tk.Label(
             heading,
-            text="PARKING OCCUPANCY",
-            font=("Segoe UI", 10, "bold"),
+            text="PARKING OCCUPANCY (INCLUDING RESERVED)",
+            font=("Segoe UI", 9, "bold"),
             bg=PANEL_COLOR,
             fg=GRAY
         ).pack(side="left")
@@ -284,7 +307,7 @@ class ParkingApp:
 
         self.occupancy_canvas = tk.Canvas(
             panel,
-            height=12,
+            height=10,
             bg="#485158",
             highlightthickness=0
         )
@@ -302,7 +325,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 7. OCCUPANCY CALCULATION
+    # 7. OCCUPANCY CALCULATIONS
     # ======================================
 
     def get_occupancy(self):
@@ -312,7 +335,7 @@ class ParkingApp:
             return 0
 
         return (
-            self.parked_count / self.capacity
+            self.total_occupied / self.capacity
         ) * 100
 
 
@@ -336,7 +359,6 @@ class ParkingApp:
         self.occupancy_canvas.delete("all")
 
         width = self.occupancy_canvas.winfo_width()
-
         height = self.occupancy_canvas.winfo_height()
 
         filled_width = (
@@ -359,23 +381,24 @@ class ParkingApp:
 
     def refresh_dashboard(self):
 
-        available = self.capacity - self.parked_count
+        available = self.capacity - self.total_occupied
 
-        self.stat_labels["CAPACITY"].configure(
-            text=f"{self.capacity:02d}"
-        )
+        values = {
+            "CAPACITY": self.capacity,
+            "PARKED": self.parked_count,
+            "AVAILABLE": available,
+            "WAITING": self.waiting_count,
+            "TEMPORARY": self.temporary_count
+        }
 
-        self.stat_labels["PARKED"].configure(
-            text=f"{self.parked_count:02d}"
-        )
+        for title, value in values.items():
+
+            self.stat_labels[title].configure(
+                text=f"{value:02d}"
+            )
 
         self.stat_labels["AVAILABLE"].configure(
-            text=f"{available:02d}",
             fg=RED if available == 0 else GREEN
-        )
-
-        self.stat_labels["WAITING"].configure(
-            text=f"{self.waiting_count:02d}"
         )
 
         self.occupancy_label.configure(
@@ -383,7 +406,14 @@ class ParkingApp:
             fg=self.get_occupancy_color()
         )
 
-        if available == 0:
+        if self.relocation_active:
+
+            self.facility_status.configure(
+                text="RELOCATION ACTIVE",
+                fg=ORANGE
+            )
+
+        elif available == 0:
 
             self.facility_status.configure(
                 text="PARKING FULL",
@@ -397,6 +427,7 @@ class ParkingApp:
                 fg=GREEN
             )
 
+        self.update_button_states()
         self.draw_occupancy_bar()
         self.draw_parking_map()
 
@@ -443,13 +474,13 @@ class ParkingApp:
         tk.Label(
             panel,
             text="OPERATOR PANEL",
-            font=("Segoe UI", 13, "bold"),
+            font=("Segoe UI", 12, "bold"),
             bg=DARK_PANEL,
             fg=YELLOW
         ).pack(
             anchor="w",
             padx=12,
-            pady=(10, 6)
+            pady=(8, 5)
         )
 
         tk.Label(
@@ -466,7 +497,7 @@ class ParkingApp:
         tk.Entry(
             panel,
             textvariable=self.vehicle_number,
-            font=("Segoe UI", 14, "bold"),
+            font=("Segoe UI", 12, "bold"),
             bg=PANEL_COLOR,
             fg=WHITE,
             insertbackground=WHITE,
@@ -474,9 +505,9 @@ class ParkingApp:
             justify="center"
         ).pack(
             fill="x",
-            ipady=4,
+            ipady=3,
             padx=12,
-            pady=(4, 6)
+            pady=(3, 5)
         )
 
         buttons = [
@@ -497,24 +528,16 @@ class ParkingApp:
                 fg=foreground,
                 relief="flat",
                 cursor="hand2",
-                pady=3,
+                pady=1,
                 command=lambda name=title:
                     self.feature_placeholder(name)
             ).pack(
                 fill="x",
                 padx=12,
-                pady=2
+                pady=1
             )
 
-        tk.Frame(
-            panel,
-            bg="#485158",
-            height=1
-        ).pack(
-            fill="x",
-            padx=12,
-            pady=6
-        )
+        self.create_separator(panel)
 
         tk.Label(
             panel,
@@ -524,44 +547,153 @@ class ParkingApp:
             fg=ORANGE
         ).pack()
 
-        simulation_buttons = [
+        simulation_controls = [
             ("Simulate Arrival", self.simulate_arrival),
             ("Simulate Departure", self.simulate_departure),
             ("Load Demo Vehicles", self.load_demo),
             ("Reset Simulation", self.reset_simulation)
         ]
 
-        for title, function in simulation_buttons:
+        for title, function in simulation_controls:
 
-            tk.Button(
-                panel,
-                text=title,
-                font=("Segoe UI", 9),
-                bg=PANEL_COLOR,
-                fg=WHITE,
-                relief="flat",
-                cursor="hand2",
-                command=function
-            ).pack(
-                fill="x",
-                padx=12,
-                pady=1
+            self.create_simulation_button(
+                panel, title, function
+            )
+
+        self.create_separator(panel)
+
+        tk.Label(
+            panel,
+            text="RELOCATION DEMO",
+            font=("Segoe UI", 9, "bold"),
+            bg=DARK_PANEL,
+            fg=YELLOW
+        ).pack()
+
+        relocation_controls = [
+            ("Move Top to Temporary", self.move_to_temporary),
+            ("Restore Top Vehicle", self.restore_vehicle),
+            ("Restore All Vehicles", self.restore_all_vehicles)
+        ]
+
+        for title, function in relocation_controls:
+
+            self.create_simulation_button(
+                panel, title, function
             )
 
 
     # ======================================
-    # 11. SIMULATED VEHICLE ARRIVAL
+    # 11. OPERATOR PANEL HELPERS
+    # ======================================
+
+    def create_separator(self, parent):
+
+        tk.Frame(
+            parent,
+            bg="#485158",
+            height=1
+        ).pack(
+            fill="x",
+            padx=12,
+            pady=4
+        )
+
+
+    def create_simulation_button(
+        self, parent, title, function
+    ):
+
+        button = tk.Button(
+            parent,
+            text=title,
+            font=("Segoe UI", 9),
+            bg=PANEL_COLOR,
+            fg=WHITE,
+            disabledforeground="#6B7280",
+            relief="flat",
+            cursor="hand2",
+            pady=0,
+            command=function
+        )
+
+        button.pack(
+            fill="x",
+            padx=12,
+            pady=1
+        )
+
+        self.simulation_buttons[title] = button
+
+
+    # ======================================
+    # 12. BUTTON STATE MANAGEMENT
+    # ======================================
+
+    def update_button_states(self):
+
+        # Relocation ke waqt normal operations block karna
+
+        normal_state = (
+            tk.DISABLED
+            if self.relocation_active
+            else tk.NORMAL
+        )
+
+        for title in [
+            "Simulate Arrival",
+            "Simulate Departure",
+            "Load Demo Vehicles"
+        ]:
+
+            self.simulation_buttons[title].configure(
+                state=normal_state
+            )
+
+        self.simulation_buttons[
+            "Move Top to Temporary"
+        ].configure(
+            state=(
+                tk.NORMAL
+                if self.parked_count > 0
+                else tk.DISABLED
+            )
+        )
+
+        restore_state = (
+            tk.NORMAL
+            if self.temporary_count > 0
+            else tk.DISABLED
+        )
+
+        self.simulation_buttons[
+            "Restore Top Vehicle"
+        ].configure(state=restore_state)
+
+        self.simulation_buttons[
+            "Restore All Vehicles"
+        ].configure(state=restore_state)
+
+
+    # ======================================
+    # 13. SIMULATED VEHICLE ARRIVAL
     # ======================================
 
     def simulate_arrival(self):
 
-        # Har simulated vehicle ka unique number
+        if self.relocation_active:
+
+            self.write_log(
+                "Restore temporary vehicles first."
+            )
+
+            return
 
         vehicle = f"KHI-{self.next_vehicle_id}"
 
         self.next_vehicle_id += 1
 
-        if self.parked_count < self.capacity:
+        if self.total_occupied < self.capacity:
 
             self.parked_vehicles.append(vehicle)
 
@@ -574,17 +706,25 @@ class ParkingApp:
             self.waiting_vehicles.append(vehicle)
 
             self.write_log(
-                f"SIMULATION: {vehicle} joined waiting lane."
+                f"{vehicle} joined waiting queue."
             )
 
         self.refresh_dashboard()
 
 
     # ======================================
-    # 12. SIMULATED VEHICLE DEPARTURE
+    # 14. SIMULATED VEHICLE DEPARTURE
     # ======================================
 
     def simulate_departure(self):
+
+        if self.relocation_active:
+
+            self.write_log(
+                "Restore temporary vehicles first."
+            )
+
+            return
 
         if self.parked_count == 0:
 
@@ -594,11 +734,13 @@ class ParkingApp:
 
             return
 
-        # Temporary LIFO behavior for graphics testing
+        # Last vehicle pehle remove hoga - LIFO
 
         departed = self.parked_vehicles.pop()
 
         if self.waiting_count > 0:
+
+            # First waiting vehicle admit hoga - FIFO
 
             admitted = self.waiting_vehicles.pop(0)
 
@@ -611,19 +753,104 @@ class ParkingApp:
         else:
 
             self.write_log(
-                f"SIMULATION: {departed} departed."
+                f"{departed} departed successfully."
             )
 
         self.refresh_dashboard()
 
 
     # ======================================
-    # 13. DEMO VEHICLES
+    # 15. MOVE VEHICLE TO TEMPORARY STACK
+    # ======================================
+
+    def move_to_temporary(self):
+
+        if self.parked_count == 0:
+
+            self.write_log(
+                "No vehicles available for relocation."
+            )
+
+            return
+
+        # Main Stack se top vehicle POP karna
+
+        vehicle = self.parked_vehicles.pop()
+
+        # Temporary Stack mein PUSH karna
+
+        self.temporary_vehicles.append(vehicle)
+
+        self.write_log(
+            f"POP MAIN / PUSH TEMP: {vehicle}"
+        )
+
+        self.refresh_dashboard()
+
+
+    # ======================================
+    # 16. RESTORE TOP TEMPORARY VEHICLE
+    # ======================================
+
+    def restore_vehicle(self):
+
+        if self.temporary_count == 0:
+
+            self.write_log(
+                "Temporary Stack is empty."
+            )
+
+            return
+
+        # Temporary Stack se last vehicle remove karna
+
+        vehicle = self.temporary_vehicles.pop()
+
+        # Main Stack mein wapas add karna
+
+        self.parked_vehicles.append(vehicle)
+
+        self.write_log(
+            f"POP TEMP / PUSH MAIN: {vehicle}"
+        )
+
+        self.refresh_dashboard()
+
+
+    # ======================================
+    # 17. RESTORE ALL TEMPORARY VEHICLES
+    # ======================================
+
+    def restore_all_vehicles(self):
+
+        restored_count = 0
+
+        # LIFO order mein tamam vehicles restore karna
+
+        while self.temporary_count > 0:
+
+            vehicle = self.temporary_vehicles.pop()
+
+            self.parked_vehicles.append(vehicle)
+
+            restored_count += 1
+
+        self.write_log(
+            f"Restored {restored_count} temporary vehicle(s)."
+        )
+
+        self.refresh_dashboard()
+
+
+    # ======================================
+    # 18. LOAD DEMO DATA
     # ======================================
 
     def load_demo(self):
 
-        # Demo presentation ke liye sample vehicles
+        if self.relocation_active:
+
+            return
 
         self.parked_vehicles = [
             "KHI-101",
@@ -638,6 +865,8 @@ class ParkingApp:
             "KHI-107"
         ]
 
+        self.temporary_vehicles.clear()
+
         self.next_vehicle_id = 108
 
         self.write_log(
@@ -647,24 +876,29 @@ class ParkingApp:
         self.refresh_dashboard()
 
 
+    # ======================================
+    # 19. RESET SIMULATION
+    # ======================================
+
     def reset_simulation(self):
 
         self.parked_vehicles.clear()
         self.waiting_vehicles.clear()
+        self.temporary_vehicles.clear()
 
         self.next_vehicle_id = 101
 
         self.vehicle_number.set("")
 
         self.write_log(
-            "SIMULATION: Parking environment reset."
+            "SIMULATION: All parking zones reset."
         )
 
         self.refresh_dashboard()
 
 
     # ======================================
-    # 14. PARKING CANVAS
+    # 20. PARKING CANVAS
     # ======================================
 
     def create_parking_canvas(self):
@@ -699,17 +933,17 @@ class ParkingApp:
             return
 
         self.scale_x = width / 800
-        self.scale_y = height / 440
+        self.scale_y = height / 500
 
         self.draw_main_parking()
         self.draw_road()
         self.draw_temporary_parking()
-        self.draw_exit_gate()
         self.draw_waiting_lane()
+        self.draw_exit_gate()
 
 
     # ======================================
-    # 15. DRAWING HELPERS
+    # 21. DRAWING HELPERS
     # ======================================
 
     def rectangle(self, x1, y1, x2, y2, **options):
@@ -734,9 +968,11 @@ class ParkingApp:
         )
 
 
-    def text(self, x, y, value,
-             color=WHITE, size=11,
-             bold=False, anchor="center"):
+    def text(
+        self, x, y, value,
+        color=WHITE, size=11,
+        bold=False, anchor="center"
+    ):
 
         weight = "bold" if bold else "normal"
 
@@ -756,124 +992,143 @@ class ParkingApp:
 
 
     # ======================================
-    # 16. GRAPHICAL MAIN PARKING STACK
+    # 22. REUSABLE GRAPHICAL PARKING SLOT
+    # ======================================
+
+    def draw_vehicle_slot(
+        self,
+        x,
+        y,
+        slot_name,
+        vehicle=None,
+        border_color=WHITE,
+        empty_text="EMPTY",
+        highlighted=False,
+        tag="vehicle"
+    ):
+
+        slot_width = 144
+        slot_height = 88
+
+        self.rectangle(
+            x, y,
+            x + slot_width,
+            y + slot_height,
+            fill=(
+                "#343B40"
+                if vehicle
+                else SLOT_COLOR
+            ),
+            outline=border_color,
+            dash=(5, 4),
+            width=2 if highlighted else 1
+        )
+
+        self.text(
+            x + slot_width / 2,
+            y + 11,
+            slot_name,
+            border_color,
+            9,
+            highlighted
+        )
+
+        if vehicle:
+
+            # Same graphics function tamam zones mein use hogi
+
+            draw_vehicle(
+                canvas=self.canvas,
+                x=(x + 19) * self.scale_x,
+                y=(y + 25) * self.scale_y,
+                width=106 * self.scale_x,
+                height=35 * self.scale_y,
+                vehicle_number=vehicle,
+                tag=tag
+            )
+
+        else:
+
+            self.text(
+                x + slot_width / 2,
+                y + 48,
+                empty_text,
+                GRAY,
+                12,
+                True
+            )
+
+
+    # ======================================
+    # 23. MAIN PARKING STACK
     # ======================================
 
     def draw_main_parking(self):
 
         self.text(
-            20, 20,
+            20, 17,
             "ZONE A - MAIN PARKING STACK (LIFO)",
             YELLOW, 13, True, "w"
         )
 
-        self.rectangle(
-            20, 40, 780, 160,
-            fill=SLOT_COLOR,
-            outline=YELLOW,
-            width=2
-        )
-
-        slot_width = 144
-
         for index in range(self.capacity):
 
-            x = 30 + index * 150
+            vehicle = None
 
-            occupied = index < self.parked_count
-
-            is_top = (
-                occupied and
-                index == self.parked_count - 1
-            )
-
-            border = YELLOW if is_top else WHITE
-
-            self.rectangle(
-                x, 49,
-                x + slot_width, 150,
-                fill="#343B40" if occupied else SLOT_COLOR,
-                outline=border,
-                dash=(5, 4),
-                width=2 if is_top else 1
-            )
-
-            self.text(
-                x + slot_width / 2,
-                62,
-                f"P{index + 1:02d}",
-                GRAY,
-                10
-            )
-
-            if occupied:
+            if index < self.parked_count:
 
                 vehicle = self.parked_vehicles[index]
 
-                # Graphics module se car draw karna
+            is_top = (
+                vehicle is not None
+                and index == self.parked_count - 1
+            )
 
-                draw_vehicle(
-                    canvas=self.canvas,
-                    x=(x + 17) * self.scale_x,
-                    y=78 * self.scale_y,
-                    width=110 * self.scale_x,
-                    height=42 * self.scale_y,
-                    vehicle_number=vehicle,
-                    tag=f"parked_{index}"
-                )
+            slot_name = f"P{index + 1:02d}"
 
-            else:
+            if is_top:
 
-                self.text(
-                    x + slot_width / 2,
-                    100,
-                    "FREE",
-                    GREEN, 14, True
-                )
+                slot_name += " | TOP"
 
-                self.text(
-                    x + slot_width / 2,
-                    135,
-                    "Available",
-                    GRAY, 9
-                )
+            self.draw_vehicle_slot(
+                x=28 + index * 150,
+                y=33,
+                slot_name=slot_name,
+                vehicle=vehicle,
+                border_color=YELLOW if is_top else WHITE,
+                empty_text="FREE",
+                highlighted=is_top,
+                tag=f"main_{index}"
+            )
 
         self.text(
-            20, 174,
+            28, 134,
             "STACK BOTTOM",
             GRAY, 9, False, "w"
         )
 
-        if self.parked_count > 0:
-
-            self.text(
-                400, 174,
-                "STACK TOP: " + self.parked_vehicles[-1],
-                YELLOW, 10, True
-            )
-
         self.text(
-            780, 174,
+            772, 134,
             "GATE SIDE",
             YELLOW, 9, True, "e"
         )
 
 
     # ======================================
-    # 17. ROAD MARKINGS
+    # 24. ROAD MARKINGS
     # ======================================
 
     def draw_road(self):
 
         self.line(
-            20, 197, 780, 197,
+            20, 153, 780, 153,
             fill=WHITE,
             width=2,
             dash=(18, 12)
         )
 
         self.line(
-            340, 213, 460, 213,
+            340, 166, 460, 166,
             fill=YELLOW,
             width=2,
             arrow=tk.LAST
@@ -881,158 +1136,221 @@ class ParkingApp:
 
 
     # ======================================
-    # 18. TEMPORARY RELOCATION ZONE
+    # 25. TEMPORARY RELOCATION STACK
     # ======================================
 
     def draw_temporary_parking(self):
 
         self.text(
-            20, 240,
-            "ZONE B - TEMPORARY RELOCATION",
-            YELLOW, 12, True, "w"
+            20, 188,
+            "ZONE B - TEMPORARY RELOCATION STACK",
+            GREEN, 12, True, "w"
         )
 
         for index in range(self.capacity):
 
-            x = 20 + index * 112
+            vehicle = None
 
-            self.rectangle(
-                x, 260,
-                x + 104, 325,
-                fill=SLOT_COLOR,
-                outline=YELLOW,
-                dash=(5, 4)
+            if index < self.temporary_count:
+
+                vehicle = self.temporary_vehicles[index]
+
+            is_top = (
+                vehicle is not None
+                and index == self.temporary_count - 1
+            )
+
+            slot_name = f"T{index + 1:02d}"
+
+            if is_top:
+
+                slot_name += " | TOP"
+
+            self.draw_vehicle_slot(
+                x=28 + index * 150,
+                y=204,
+                slot_name=slot_name,
+                vehicle=vehicle,
+                border_color=(
+                    YELLOW if is_top else GREEN
+                ),
+                highlighted=is_top,
+                tag=f"temporary_{index}"
+            )
+
+        if self.temporary_count > 0:
+
+            self.text(
+                28, 306,
+                f"RELOCATED: {self.temporary_count}",
+                GREEN, 9, True, "w"
             )
 
             self.text(
-                x + 52, 280,
-                f"TEMP {index + 1}",
-                YELLOW, 10
-            )
-
-            self.text(
-                x + 52, 305,
-                "EMPTY",
-                GRAY, 9
-            )
-
-
-    # ======================================
-    # 19. ENTRY AND EXIT GATE
-    # ======================================
-
-    def draw_exit_gate(self):
-
-        self.rectangle(
-            600, 260, 780, 325,
-            fill="#253E32",
-            outline=GREEN,
-            width=2
-        )
-
-        self.text(
-            690, 276,
-            "ENTRY / EXIT GATE",
-            GREEN, 10, True
-        )
-
-        self.rectangle(
-            615, 290, 626, 316,
-            fill=YELLOW,
-            outline=""
-        )
-
-        self.line(
-            625, 295, 760, 295,
-            fill=WHITE,
-            width=6
-        )
-
-        for index in range(5):
-
-            x = 630 + index * 26
-
-            self.line(
-                x, 295, x + 12, 295,
-                fill=RED,
-                width=6
-            )
-
-        full = self.parked_count == self.capacity
-
-        self.text(
-            690, 313,
-            "ENTRY FULL" if full else "GATE READY",
-            RED if full else GREEN,
-            9
-        )
-
-
-    # ======================================
-    # 20. WAITING QUEUE DISPLAY
-    # ======================================
-
-    def draw_waiting_lane(self):
-
-        self.text(
-            20, 350,
-            "ZONE C - WAITING QUEUE (FIFO)",
-            ORANGE, 12, True, "w"
-        )
-
-        self.rectangle(
-            20, 370, 780, 420,
-            fill=SLOT_COLOR,
-            outline=ORANGE,
-            dash=(6, 4)
-        )
-
-        if self.waiting_count == 0:
-
-            self.text(
-                400, 395,
-                "No vehicles waiting",
-                GRAY, 12
+                772, 306,
+                "TOP: " + self.temporary_vehicles[-1],
+                YELLOW, 9, True, "e"
             )
 
         else:
 
             self.text(
-                35, 385,
-                f"WAITING: {self.waiting_count}",
-                ORANGE, 10, True, "w"
+                400, 306,
+                "Temporary Stack is empty",
+                GRAY, 9
             )
-
-            self.text(
-                35, 405,
-                "NEXT: " + self.waiting_vehicles[0],
-                WHITE, 10, False, "w"
-            )
-
-            # Abhi first three waiting records show honge
-
-            for index, vehicle in enumerate(
-                self.waiting_vehicles[:3]
-            ):
-
-                x = 300 + index * 145
-
-                self.rectangle(
-                    x, 379,
-                    x + 130, 411,
-                    fill="#5B4C36",
-                    outline=ORANGE
-                )
-
-                self.text(
-                    x + 65, 395,
-                    vehicle,
-                    WHITE, 10, True
-                )
 
 
     # ======================================
-    # 21. ACTIVITY LOG
+    # 26. GRAPHICAL WAITING QUEUE
+    # ======================================
+
+    def draw_waiting_lane(self):
+
+        self.text(
+            20, 330,
+            "ZONE C - WAITING QUEUE (FIFO)",
+            ORANGE, 12, True, "w"
+        )
+
+        # First five waiting vehicles display karna
+
+        for index in range(5):
+
+            vehicle = None
+
+            if index < self.waiting_count:
+
+                vehicle = self.waiting_vehicles[index]
+
+            is_front = (
+                index == 0 and vehicle is not None
+            )
+
+            is_rear = (
+                vehicle is not None
+                and index == self.waiting_count - 1
+            )
+
+            slot_name = f"Q{index + 1:02d}"
+
+            if is_front and is_rear:
+
+                slot_name = "FRONT / REAR"
+
+            elif is_front:
+
+                slot_name = "FRONT"
+
+            elif is_rear:
+
+                slot_name = "REAR"
+
+            self.draw_vehicle_slot(
+                x=28 + index * 150,
+                y=346,
+                slot_name=slot_name,
+                vehicle=vehicle,
+                border_color=(
+                    YELLOW if is_front else ORANGE
+                ),
+                highlighted=is_front,
+                tag=f"waiting_{index}"
+            )
+
+        if self.waiting_count > 0:
+
+            self.text(
+                28, 447,
+                "FRONT: " + self.waiting_vehicles[0],
+                ORANGE, 9, True, "w"
+            )
+
+            self.text(
+                772, 447,
+                "REAR: " + self.waiting_vehicles[-1],
+                ORANGE, 9, True, "e"
+            )
+
+            if self.waiting_count > 5:
+
+                overflow = self.waiting_count - 5
+
+                self.text(
+                    400, 447,
+                    f"+{overflow} more waiting",
+                    YELLOW, 10, True
+                )
+
+        else:
+
+            self.text(
+                400, 447,
+                "No vehicles waiting",
+                GRAY, 9
+            )
+
+
+    # ======================================
+    # 27. ENTRY AND EXIT GATE
+    # ======================================
+
+    def draw_exit_gate(self):
+
+        if self.relocation_active:
+
+            status = "GATE LOCKED - RELOCATION ACTIVE"
+            color = ORANGE
+
+        elif self.total_occupied >= self.capacity:
+
+            status = "ENTRY FULL - EXIT AVAILABLE"
+            color = RED
+
+        else:
+
+            status = "ENTRY / EXIT GATE READY"
+            color = GREEN
+
+        self.rectangle(
+            20, 465,
+            780, 493,
+            fill="#253238",
+            outline=color
+        )
+
+        self.rectangle(
+            30, 470,
+            39, 488,
+            fill=YELLOW,
+            outline=""
+        )
+
+        self.line(
+            39, 474, 150, 474,
+            fill=WHITE,
+            width=5
+        )
+
+        for index in range(4):
+
+            x = 45 + index * 25
+
+            self.line(
+                x, 474, x + 12, 474,
+                fill=RED,
+                width=5
+            )
+
+        self.text(
+            450, 479,
+            status,
+            color, 10, True
+        )
+
+
+    # ======================================
+    # 28. ACTIVITY LOG
     # ======================================
 
     def create_activity_log(self):
@@ -1040,14 +1358,14 @@ class ParkingApp:
         log = tk.Frame(
             self.root,
             bg=DARK_PANEL,
-            height=38
+            height=34
         )
 
         log.pack(
             side="bottom",
             fill="x",
             padx=23,
-            pady=(0, 10)
+            pady=(0, 8)
         )
 
         log.pack_propagate(False)
@@ -1055,7 +1373,7 @@ class ParkingApp:
         tk.Label(
             log,
             text="LIVE LOG",
-            font=("Segoe UI", 10, "bold"),
+            font=("Segoe UI", 9, "bold"),
             bg=DARK_PANEL,
             fg=YELLOW
         ).pack(
@@ -1066,7 +1384,7 @@ class ParkingApp:
         tk.Label(
             log,
             text=APP_VERSION,
-            font=("Segoe UI", 10),
+            font=("Segoe UI", 9),
             bg=DARK_PANEL,
             fg=GRAY
         ).pack(
@@ -1095,7 +1413,7 @@ class ParkingApp:
 
 
     # ======================================
-    # 22. TEMPORARY FEATURE HANDLER
+    # 29. TEMPORARY FEATURE HANDLER
     # ======================================
 
     def feature_placeholder(self, feature):
@@ -1113,7 +1431,7 @@ class ParkingApp:
 
 
 # ==========================================
-# 23. APPLICATION LAUNCH FUNCTION
+# 30. APPLICATION LAUNCH FUNCTION
 # ==========================================
 
 def run_gui():
@@ -1126,7 +1444,7 @@ def run_gui():
 
 
 # ==========================================
-# 24. DIRECT GUI TESTING
+# 31. DIRECT GUI TESTING
 # ==========================================
 
 if __name__ == "__main__":
