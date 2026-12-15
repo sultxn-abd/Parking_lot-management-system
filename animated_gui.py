@@ -2,7 +2,7 @@
 # ==========================================
 # PARKSIM - PARKING LOT MANAGEMENT SYSTEM
 # MODULE: ANIMATED GRAPHICAL INTERFACE
-# VERSION: S1.6
+# VERSION: S1.8
 # ==========================================
 
 import tkinter as tk
@@ -26,8 +26,7 @@ from gui import (
 from animation_engine import AnimationEngine
 
 
-APP_VERSION = "S1.6"
-
+APP_VERSION = "S1.8"
 
 # ==========================================
 # 1. ANIMATED APPLICATION CLASS
@@ -51,7 +50,7 @@ class AnimatedParkingApp(ParkingApp):
         super().__init__(root)
 
         self.root.title(
-            "PARKSIM S1.6 | Parking Lot Management System"
+            "PARKSIM S1.8 | Parking Lot Management System"
         )
 
         self.root.protocol(
@@ -81,6 +80,20 @@ class AnimatedParkingApp(ParkingApp):
     def create_operator_panel(self):
 
         super().create_operator_panel()
+        # Connect vehicle search functionality
+
+        self.operator_buttons[
+            "FIND VEHICLE"
+        ].configure(
+            command=self.find_vehicle
+        )
+
+        # Remove unnecessary Algorithm Mode
+        # Keep widget reference for inherited controls
+
+        self.operator_buttons[
+            "ALGORITHM MODE"
+        ].pack_forget()
 
         panel = self.vehicle_entry.master
 
@@ -148,55 +161,52 @@ class AnimatedParkingApp(ParkingApp):
     # 5. BUTTON LOCKING
     # ======================================
 
+    
     def update_button_states(self):
 
         super().update_button_states()
 
         if self.animation_busy:
 
-            # Animation ke waqt operations disable
-
+            # Disable controls during animation
             for button in self.operator_buttons.values():
-
-                button.configure(
-                    state=tk.DISABLED
-                )
+                button.configure(state=tk.DISABLED)
 
             for button in self.simulation_buttons.values():
+                button.configure(state=tk.DISABLED)
 
-                button.configure(
-                    state=tk.DISABLED
-                )
-
-            self.vehicle_entry.configure(
-                state=tk.DISABLED
-            )
-
-            self.speed_menu.configure(
-                state=tk.DISABLED
-            )
+            self.vehicle_entry.configure(state=tk.DISABLED)
+            self.speed_menu.configure(state=tk.DISABLED)
 
         else:
 
-            for title in [
-                "FIND VEHICLE",
-                "PARKING HISTORY",
-                "ALGORITHM MODE"
-            ]:
+            # Enable search during temporary relocation
+            self.vehicle_entry.configure(state=tk.NORMAL)
 
-                self.operator_buttons[title].configure(
-                    state=tk.NORMAL
+            self.operator_buttons["FIND VEHICLE"].configure(
+                state=tk.NORMAL
+            )
+
+            self.operator_buttons["PARKING HISTORY"].configure(
+                state=tk.NORMAL
+            )
+
+            self.simulation_buttons["Reset Simulation"].configure(
+                state=tk.NORMAL
+            )
+
+            self.speed_menu.configure(state=tk.NORMAL)
+
+            self.operator_buttons["- REMOVE VEHICLE"].configure(
+                state=tk.NORMAL if (self.parked_vehicles or self.temporary_vehicles or self.waiting_vehicles) else tk.DISABLED
+            )
+
+            # Restore controls must remain available after relocation.
+            for name in ("Restore Top Vehicle", "Restore All Vehicles"):
+                self.simulation_buttons[name].configure(
+                    state=tk.NORMAL if self.temporary_vehicles else tk.DISABLED
                 )
 
-            self.simulation_buttons[
-                "Reset Simulation"
-            ].configure(
-                state=tk.NORMAL
-            )
-
-            self.speed_menu.configure(
-                state=tk.NORMAL
-            )
 
 
     # ======================================
@@ -364,10 +374,15 @@ class AnimatedParkingApp(ParkingApp):
     def select_vehicle(self, vehicle_number):
 
         if self.animation_busy:
-
             return
 
-        super().select_vehicle(vehicle_number)
+        self.vehicle_number.set(vehicle_number)
+
+        self.write_log(
+            f"Selected vehicle: {vehicle_number}"
+        )
+
+        self.vehicle_entry.focus_set()
 
 
     # ======================================
@@ -560,10 +575,7 @@ class AnimatedParkingApp(ParkingApp):
 
     def manual_remove_vehicle(self):
 
-        if (
-            self.animation_busy
-            or self.relocation_active
-        ):
+        if self.animation_busy:
 
             return
 
@@ -586,7 +598,7 @@ class AnimatedParkingApp(ParkingApp):
 
             return
 
-        if not self.operator.vehicle_exists(vehicle):
+        if not (self.operator.vehicle_exists(vehicle) or vehicle in self.temporary_vehicles):
 
             message = f"{vehicle} was not found."
 
@@ -647,10 +659,7 @@ class AnimatedParkingApp(ParkingApp):
 
     def request_departure(self, vehicle):
 
-        if (
-            self.animation_busy
-            or self.relocation_active
-        ):
+        if self.animation_busy:
 
             return
 
@@ -658,9 +667,8 @@ class AnimatedParkingApp(ParkingApp):
 
         if vehicle in self.waiting_vehicles:
 
-            success, message = (
-                self.operator.remove_vehicle(vehicle)
-            )
+            self.waiting_vehicles.remove(vehicle)
+            message = f"{vehicle} removed from waiting queue."
 
             self.vehicle_number.set("")
 
@@ -670,7 +678,7 @@ class AnimatedParkingApp(ParkingApp):
 
             return
 
-        if vehicle not in self.parked_vehicles:
+        if vehicle not in self.parked_vehicles and vehicle not in self.temporary_vehicles:
 
             self.write_log(
                 f"{vehicle} was not found."
@@ -692,13 +700,44 @@ class AnimatedParkingApp(ParkingApp):
 
         self.animation.animate_gate(
             True,
-            self.relocate_blocking_vehicles
+            self.depart_from_temporary if vehicle in self.temporary_vehicles
+            else self.relocate_blocking_vehicles
         )
 
 
     # ======================================
     # 19. RELOCATE BLOCKING VEHICLES
     # ======================================
+
+    def depart_from_temporary(self):
+        # Pop temporary Stack in LIFO order, restoring blockers to main.
+        source = self.animation.slot_position("temporary", self.temporary_count - 1)
+        vehicle = self.temporary_vehicles.pop()
+        self.animation_reserved = 1
+        self.refresh_dashboard()
+
+        if vehicle == self.departing_vehicle:
+            self.write_log(f"POP TEMP: {vehicle} departing.")
+
+            def departed():
+                self.animation_reserved = 0
+                self.refresh_dashboard()
+                self.restore_blocking_vehicles()
+
+            self.animation.move_vehicle(vehicle, source, (800, 58), departed)
+        else:
+            destination = self.animation.slot_position("main", self.parked_count)
+            self.relocated_count += 1
+            self.write_log(f"POP TEMP / PUSH MAIN: {vehicle}")
+
+            def restored():
+                self.animation_reserved = 0
+                self.parked_vehicles.append(vehicle)
+                self.refresh_dashboard()
+                self.depart_from_temporary()
+
+            self.animation.move_vehicle(vehicle, source, destination, restored)
+
 
     def relocate_blocking_vehicles(self):
 
@@ -1089,6 +1128,94 @@ class AnimatedParkingApp(ParkingApp):
             return
 
         super().load_demo()
+    
+    # ======================================
+    # VEHICLE SEARCH FUNCTIONALITY
+    # ======================================
+
+    def find_vehicle(self):
+
+        if self.animation_busy:
+            return
+
+        vehicle = self.operator.normalize_number(
+            self.vehicle_number.get()
+        )
+
+        valid, message = (
+            self.operator.validate_number(vehicle)
+        )
+
+        if not valid:
+
+            messagebox.showwarning(
+                "PARKSIM - Vehicle Search",
+                message
+            )
+
+            return
+
+        # Search main parking Stack
+
+        if vehicle in self.parked_vehicles:
+
+            index = self.parked_vehicles.index(vehicle)
+
+            location = "Main Parking Stack"
+            position = f"P{index + 1:02d}"
+            status = "Parked"
+
+        # Search waiting Queue
+
+        elif vehicle in self.waiting_vehicles:
+
+            index = self.waiting_vehicles.index(vehicle)
+
+            location = "Waiting Queue"
+            position = str(index + 1)
+            status = "Waiting"
+
+        # Search temporary relocation Stack
+
+        elif vehicle in self.temporary_vehicles:
+
+            index = self.temporary_vehicles.index(vehicle)
+
+            location = "Temporary Stack"
+            position = f"T{index + 1:02d}"
+            status = "Temporarily relocated"
+
+        else:
+
+            self.write_log(
+                f"Vehicle not found: {vehicle}"
+            )
+
+            messagebox.showwarning(
+                "PARKSIM - Vehicle Search",
+                f"Vehicle {vehicle} was not found."
+            )
+
+            return
+
+        # Display vehicle information
+
+        information = (
+            f"Vehicle Number: {vehicle}\n\n"
+            f"Status: {status}\n"
+            f"Location: {location}\n"
+            f"Position: {position}"
+        )
+
+        self.write_log(
+            f"Vehicle found: {vehicle} | {location}"
+        )
+
+        messagebox.showinfo(
+            "PARKSIM - Vehicle Information",
+            information
+        )
+
 
 
     # ======================================
