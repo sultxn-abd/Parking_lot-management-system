@@ -32,9 +32,8 @@ def main():
                 print("Removed Vehicle:", removed)
                 fee = waiting.record_departure(removed)
                 print("Parking Fee:", fee)
-                if not waiting.is_empty():
-                    next_vehicle = waiting.dequeue()
-                    parking.push(next_vehicle)
+                next_vehicle = waiting.admit_next(parking)
+                if next_vehicle:   
                     print("Waiting Vehicle Parked:", next_vehicle)
             else:
                 print("Parking is Empty!")
