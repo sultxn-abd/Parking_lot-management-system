@@ -21,7 +21,6 @@ def main():
             vehicle = input("Enter Vehicle Number: ")
             if parking.push(vehicle):
                 print("Vehicle Parked Successfully!")
-                waiting.record_arrival(vehicle)
             else:
                 print("Parking Full! Added to Waiting Queue.")
                 waiting.enqueue(vehicle)
@@ -30,8 +29,6 @@ def main():
             removed = parking.pop()
             if removed:
                 print("Removed Vehicle:", removed)
-                fee = waiting.record_departure(removed)
-                print("Parking Fee:", fee)
                 if not waiting.is_empty():
                     next_vehicle = waiting.dequeue()
                     parking.push(next_vehicle)
