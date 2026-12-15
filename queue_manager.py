@@ -1,75 +1,114 @@
+import math
+import re
 import time
-# PARKING LOT MANAGEMENT SYSTEM
-# MODULE: QUEUE MANAGER
+
 
 class QueueManager:
+    """FIFO waiting queue and parking visit history."""
 
     def __init__(self):
         self.queue = []
         self.history = {}
 
-    # Vehicle ko waiting queue mein add karna
+    @staticmethod
+    def normalize_vehicle(vehicle):
+        if not isinstance(vehicle, str):
+            return None
+        vehicle = "-".join(vehicle.strip().upper().split())
+        if not re.fullmatch(r"[A-Z0-9-]{3,15}", vehicle):
+            return None
+        if not any(char.isalnum() for char in vehicle):
+            return None
+        return vehicle
+
+    def has_active_visit(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        visits = self.history.get(vehicle, [])
+        return bool(visits and visits[-1]["departure"] is None)
+
+    # Vehicle ko waiting queue ke end mein add karna
     def enqueue(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        if not vehicle or vehicle in self.queue or self.has_active_visit(vehicle):
+            return False
         self.queue.append(vehicle)
         return True
 
-    # Queue se next vehicle nikalna
+    # FIFO: sab se pehle aane wali vehicle pehle niklegi
     def dequeue(self):
         if self.is_empty():
             return None
         return self.queue.pop(0)
 
-    # Queue empty hai ya nahi
     def is_empty(self):
         return len(self.queue) == 0
 
-    # Queue mein vehicles check karna
     def display_queue(self):
-        return self.queue
+        return self.queue.copy()
 
-    # Next vehicle dekhna (nikalna nahi)
     def peek(self):
         if self.is_empty():
             return None
         return self.queue[0]
 
-    # Queue mein kitni gaadiyan hain
     def size(self):
         return len(self.queue)
 
-    # Parking khaali ho to queue ka pehla vehicle park karo
+    # Parking mein jagah ho tabhi queue se vehicle remove karo
     def admit_next(self, parking):
-        if self.is_empty():
-            return None
         next_vehicle = self.peek()
-        if parking.push(next_vehicle):
-            self.dequeue()
-            self.record_arrival(next_vehicle)
-            return next_vehicle
-        return None
+        if next_vehicle is None or self.has_active_visit(next_vehicle):
+            return None
 
-    # Gaadi ka arrival time save karna
+        # Supports ParkingManager and the original Stack class
+        if hasattr(parking, "park_vehicle"):
+            parked = parking.park_vehicle(next_vehicle)
+        else:
+            if next_vehicle in parking.get_all():
+                return None
+            parked = parking.push(next_vehicle)
+
+        if not parked:
+            return None
+
+        self.dequeue()
+        self.record_arrival(next_vehicle)
+        return next_vehicle
+
+    # Har visit ka alag record; waiting time parking fee mein include nahi
     def record_arrival(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        if not vehicle or self.has_active_visit(vehicle):
+            return False
         self.history.setdefault(vehicle, []).append({
             "arrival": time.time(),
             "departure": None,
             "fee": 0
         })
+        return True
 
-    # Departure time save karna aur fee nikalna
+    # Minimum charge ek hour ka, uske baad actual duration ke mutabiq
     def record_departure(self, vehicle, rate_per_hour=50):
-        visits = self.history.get(vehicle)
-        if not visits or visits[-1]["departure"] is not None:
+        vehicle = self.normalize_vehicle(vehicle)
+        if not self.has_active_visit(vehicle):
             return None
-        record = visits[-1]
-        record["departure"] = time.time()
-        hours = (record["departure"] - record["arrival"]) / 3600
-        record["fee"] = round(max(1, hours) * rate_per_hour, 2)
-        return record["fee"]
 
-    # Waiting queue se kisi khaas gaadi ko nikalna
+        if not isinstance(rate_per_hour, (int, float)) or not math.isfinite(rate_per_hour) or rate_per_hour < 0:
+            raise ValueError("Parking rate must be a non-negative number.")
+
+        record = self.history[vehicle][-1]
+        departure = max(time.time(), record["arrival"])
+        hours = (departure - record["arrival"]) / 3600
+        fee = round(max(1, hours) * rate_per_hour, 2)
+
+        record["departure"] = departure
+        record["fee"] = fee
+        return fee
+
+    # Waiting vehicle cancel karne se baqi queue ka order change nahi hota
     def remove_waiting(self, vehicle):
-        if vehicle in self.queue:
-            self.queue.remove(vehicle)
-            return True
-        return False
+        vehicle = self.normalize_vehicle(vehicle)
+        if vehicle not in self.queue:
+            return False
+        self.queue.remove(vehicle)
+        return True
