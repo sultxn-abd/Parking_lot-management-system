@@ -1,85 +1,105 @@
-
 from stack import Stack
+import re
 
 
 class ParkingManager:
-
-    def __init__(self, capacity):
+    def __init__(self, capacity=5):
+        if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity <= 0:
+            raise ValueError('Capacity must be a positive integer.')
         self.capacity = capacity
         self.parking_stack = Stack(capacity)
         self.temporary_stack = Stack(capacity)
 
-    # Park a vehicle
+    @staticmethod
+    def normalize_vehicle(vehicle):
+        if not isinstance(vehicle, str):
+            return None
+        vehicle = '-'.join(vehicle.strip().upper().split())
+        if 3 <= len(vehicle) <= 15 and re.fullmatch(r'[A-Z0-9]+(?:-[A-Z0-9]+)*', vehicle):
+            return vehicle
+        return None
+
+    def get_parked_vehicles(self):
+        return self.parking_stack.get_all()
+
+    def get_temporary_vehicles(self):
+        return self.temporary_stack.get_all()
+
+    def available_spaces(self):
+        return self.capacity - self.parking_stack.size() - self.temporary_stack.size()
+
+    def search_vehicle(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        for location, vehicles in [('main', self.get_parked_vehicles()),
+                                   ('temporary', self.get_temporary_vehicles())]:
+            if vehicle in vehicles:
+                return {'location': location, 'position': vehicles.index(vehicle) + 1}
+        return None
+
+    def vehicle_exists(self, vehicle):
+        return self.search_vehicle(vehicle) is not None
+
     def park_vehicle(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        if vehicle is None or self.vehicle_exists(vehicle):
+            return False
+        # Relocation ke waqt new parking lock rakho.
+        if self.available_spaces() <= 0 or not self.temporary_stack.is_empty():
+            return False
+        return self.parking_stack.push(vehicle)
 
-        if self.parking_stack.is_full():
-            print("Parking is Full!")
-            return
+    @staticmethod
+    def _transfer(source, destination):
+        # Pehle capacity check, phir pop aur push.
+        if source.is_empty() or destination.is_full():
+            return False
+        vehicle = source.pop()
+        if not destination.push(vehicle):
+            source.push(vehicle)
+            return False
+        return True
 
-        self.parking_stack.push(vehicle)
-        print(vehicle, "parked successfully.")
+    def move_to_temporary(self):
+        return self._transfer(self.parking_stack, self.temporary_stack)
 
-    # Remove a vehicle
-    def remove_vehicle(self, vehicle):
+    def restore_vehicle(self):
+        return self._transfer(self.temporary_stack, self.parking_stack)
 
-        if self.parking_stack.is_empty():
-            print("Parking is Empty!")
-            return
-
-        found = False
-
-        # Find required vehicle
-        while not self.parking_stack.is_empty():
-
-            current = self.parking_stack.pop()
-
-            if current == vehicle:
-                found = True
-                print(vehicle, "removed successfully.")
-                break
-
-            self.temporary_stack.push(current)
-
-        # Restore remaining vehicles
+    def restore_all(self):
         while not self.temporary_stack.is_empty():
-            self.parking_stack.push(
-                self.temporary_stack.pop()
-            )
+            if not self.restore_vehicle():
+                return False
+        return True
 
-        if not found:
-            print("Vehicle not found!")
+    def remove_vehicle(self, vehicle):
+        vehicle = self.normalize_vehicle(vehicle)
+        result = self.search_vehicle(vehicle)
+        if result is None:
+            return False
+        # Blocking vehicles ko opposite stack mein move karo.
+        if result['location'] == 'main':
+            source, destination = self.parking_stack, self.temporary_stack
+        else:
+            source, destination = self.temporary_stack, self.parking_stack
+        while source.peek() != vehicle:
+            if not self._transfer(source, destination):
+                return False
+        source.pop()
+        # Departure ke baad sab remaining vehicles restore karo.
+        return self.restore_all()
 
-    # Display all parked vehicles
     def display_parking(self):
-
-        if self.parking_stack.is_empty():
-            print("Parking is Empty!")
-            return
-
-        print("\n----- PARKING STATUS -----")
-        print("Vehicles currently parked:")
-
-        for vehicle in reversed(self.parking_stack.items):
-            print(vehicle)
-
-        print("--------------------------")
+        print('\n----- PARKING STATUS -----')
+        print('Main Stack (top first):', list(reversed(self.get_parked_vehicles())))
+        print('Temporary Stack (top first):', list(reversed(self.get_temporary_vehicles())))
+        print('Available spaces:', self.available_spaces())
+        print('--------------------------')
 
 
-# Main Program
-if __name__ == "__main__":
-
+if __name__ == '__main__':
     parking = ParkingManager(5)
-
-    # Add vehicles
-    parking.park_vehicle("Car-101")
-    parking.park_vehicle("Car-102")
-    parking.park_vehicle("Car-103")
-
-    # Display parking
+    for vehicle in ['Car-101', 'Car-102', 'Car-103']:
+        print(vehicle, 'parked:', parking.park_vehicle(vehicle))
     parking.display_parking()
-
-    # Remove vehicle
-    parking.remove_vehicle("Car-102")
-
-    # Display updated parking
+    print('Removed Car-102:', parking.remove_vehicle('Car-102'))
     parking.display_parking()
