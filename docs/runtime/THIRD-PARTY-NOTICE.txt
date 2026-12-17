@@ -1,0 +1,7 @@
+PARKSIM distributes an unmodified Pyodide 0.27.7 browser runtime.
+Pyodide is licensed under the Mozilla Public License 2.0; see LICENSE-PYODIDE.txt.
+Corresponding source: https://github.com/pyodide/pyodide/tree/0.27.7
+Distribution: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/
+The included runtime contains CPython 3.12.7 and its standard library.
+CPython license: LICENSE-PYTHON.txt.
+CPython corresponding source: https://github.com/python/cpython/tree/v3.12.7
